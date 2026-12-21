@@ -1,0 +1,59 @@
+# Gradle / Android outputs
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.cxx/
+.externalNativeBuild/
+
+# Secrets and signing material — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+secrets/
+credentials/
+
+# Local databases and runtime data (do not commit device data)
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Logs / temporary / backups
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+secrets.properties
+local.properties
+
+# Local data and exports
+*.db
+*.sqlite
+*.sqlite3
+*.csv
+*.jsonl
+*.pcap
+*.pcapng
+
+# Build and signing outputs
+*.apk
+*.aab
+*.apks
+*.idsig
