@@ -1,1 +1,184 @@
-
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+html,body,#map{height:100%;width:100%;margin:0;background:#e8eef2;font-family:Arial,sans-serif} body{overflow:hidden}
+.leaflet-control-layers{border:0!important;border-radius:12px!important;box-shadow:0 2px 12px #0003!important;font-size:13px}
+.leaflet-control-layers-toggle{width:42px!important;height:42px!important;background-size:22px 22px!important}
+.leaflet-control-scale-line{background:#ffffffd9;color:#182536;border-color:#526273;font-weight:600}
+.statusbox{position:absolute;z-index:800;top:10px;left:58px;right:10px;max-width:330px;background:#102033ed;color:#fff;border:1px solid #496078;border-radius:11px;padding:9px 12px;box-shadow:0 2px 12px #0004;font-size:12px;line-height:1.45;pointer-events:none}
+.statusbox b{color:#7ee7b2}.legend{position:absolute;z-index:800;bottom:12px;left:10px;right:10px;max-width:380px;margin:auto;background:#102033ed;color:#e8f0f8;border:1px solid #496078;border-radius:10px;padding:8px 11px;font-size:11px;line-height:1.4;box-shadow:0 2px 12px #0004}
+.legend{bottom:76px;max-width:380px;pointer-events:none}
+.navbar{position:absolute;z-index:1300;left:8px;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:5px;background:#102033f5;border:1px solid #496078;border-radius:15px;box-shadow:0 3px 18px #0005;padding-bottom:max(5px,env(safe-area-inset-bottom))}
+.navbtn{border:0;border-radius:10px;background:transparent;color:#dce8f4;min-height:53px;padding:5px 2px;font-size:10px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.navbtn .ico{font-size:19px;line-height:20px}.navbtn.active{background:#1d5571;color:#8cf0c2}
+.panel{position:absolute;z-index:1250;left:10px;right:10px;bottom:78px;max-height:42%;overflow:auto;background:#102033f5;color:#f3f7fb;border:1px solid #496078;border-radius:14px;padding:12px;box-shadow:0 4px 20px #0006;display:none;font-size:12px}
+.panel.open{display:block}.panelhead{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px;color:#8cf0c2}.panelclose{border:0;background:#30465b;color:white;border-radius:8px;padding:5px 10px}.panelrow{padding:7px 0;border-top:1px solid #ffffff24;line-height:1.45}.panelaction{border:1px solid #54728b;background:#1b3b54;color:#fff;border-radius:8px;padding:8px;margin:4px 4px 4px 0}
+.pulse-wrap{position:relative;width:24px;height:24px}.pulse-core{position:absolute;left:7px;top:7px;width:10px;height:10px;border-radius:50%;background:#00a6ff;border:2px solid white;box-shadow:0 0 0 2px #075985}.pulse-ring{position:absolute;left:1px;top:1px;width:22px;height:22px;border-radius:50%;border:2px solid #00a6ff;animation:pulse 2s ease-out infinite;box-sizing:border-box}@keyframes pulse{0%{transform:scale(.5);opacity:.9}100%{transform:scale(2.8);opacity:0}}
+.popup-title{font-weight:700;font-size:14px;margin-bottom:5px}.aprow{border-top:1px solid #dce4eb;padding:5px 0;font-size:12px}.muted{color:#64748b}.infra-badge{display:inline-block;padding:2px 6px;border-radius:5px;background:#e2e8f0;color:#0f172a;font-size:10px;font-weight:700;margin-right:4px}.infra-popup{min-width:190px;line-height:1.45}.infra-popup .coords{font-family:monospace;font-size:11px;color:#475569}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="statusbox" id="status"><b>FIDI-SCIE · GEOSPATIAL RF SURVEY</b><br>Menunggu data GNSS dan hasil scan WiFi Android…</div>
+<div class="legend"><b>Layer objek:</b> hijau = BTS/tower terpetakan · ungu = AP berkoordinat dari wifi_targets.json · biru = hotspot Wi-Fi terpetakan OSM · kuning = lokasi observasi Android. Data tanpa koordinat fisik tidak dipaksakan menjadi posisi AP.</div>
+<div id="featurePanel" class="panel" aria-live="polite"><div class="panelhead"><span id="panelTitle">Panel</span><button class="panelclose" onclick="closePanel()">Tutup</button></div><div id="panelBody"></div></div>
+<nav class="navbar" aria-label="Navigasi GeoAtlas">
+<button class="navbtn active" data-tab="map" onclick="navAction('map',this)"><span class="ico">⌖</span>Peta</button>
+<button class="navbtn" data-tab="wifi" onclick="navAction('wifi',this)"><span class="ico">◉</span>WiFi</button><button class="navbtn" data-tab="cell" onclick="navAction('cell',this)"><span class="ico">▦</span>Cell</button>
+<button class="navbtn" data-tab="layers" onclick="navAction('layers',this)"><span class="ico">▱</span>Layer</button>
+<button class="navbtn" data-tab="gnss" onclick="navAction('gnss',this)"><span class="ico">◎</span>GNSS</button>
+<button class="navbtn" data-tab="status" onclick="navAction('status',this)"><span class="ico">▤</span>Status</button>
+<button class="navbtn" data-tab="evidence" onclick="navAction('evidence',this)"><span class="ico">⌁</span>Evidence</button>
+</nav>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+ if(!window.L){document.getElementById('status').innerHTML='<b>PETA TIDAK TERSEDIA</b><br>Library peta gagal dimuat. Periksa koneksi internet.';return;}
+ const map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([-2.5,118],5);
+ const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+ const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
+ const terrain=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenTopoMap (CC-BY-SA)'});
+ const labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:.9,attribution:'Labels © Esri'});
+ const hybrid=L.layerGroup([satellite,labels]);
+ street.addTo(map);
+ const btsLayer=L.layerGroup().addTo(map),apLayer=L.layerGroup().addTo(map),wifiPoiLayer=L.layerGroup().addTo(map);
+ L.control.layers({'Street · OpenStreetMap':street,'Satellite · Esri':satellite,'Terrain · OpenTopoMap':terrain,'Hybrid · Satellite + labels':hybrid},{'BTS / Telecom sites':btsLayer,'AP berkoordinat (wifi_targets)':apLayer,'Wi-Fi hotspots OSM':wifiPoiLayer},{collapsed:true,position:'topright'}).addTo(map);
+ L.control.scale({metric:true,imperial:false,position:'bottomright',maxWidth:120}).addTo(map);
+ let accuracyCircle=null,positionMarker=null,observationMarker=null,lastFix=null,lastAccuracy=null,lastAps=[],apCount=0;
+ let infraLoadKey='',infraLastLoadedAt=0,infraCounts={bts:0,ap:0,wifi:0};
+ const pulseIcon=L.divIcon({className:'',html:'<div class="pulse-wrap"><div class="pulse-ring"></div><div class="pulse-core"></div></div>',iconSize:[24,24],iconAnchor:[12,12]});
+ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function haversine(lat1,lon1,lat2,lon2){const R=6371000,p=Math.PI/180,dLat=(lat2-lat1)*p,dLon=(lon2-lon1)*p,a=Math.sin(dLat/2)**2+Math.cos(lat1*p)*Math.cos(lat2*p)*Math.sin(dLon/2)**2;return 2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));}
+ function bearing(lat1,lon1,lat2,lon2){const p=Math.PI/180,y=Math.sin((lon2-lon1)*p)*Math.cos(lat2*p),x=Math.cos(lat1*p)*Math.sin(lat2*p)-Math.sin(lat1*p)*Math.cos(lat2*p)*Math.cos((lon2-lon1)*p);return (Math.atan2(y,x)/p+360)%360;}
+ function validCoord(lat,lon){return Number.isFinite(Number(lat))&&Number.isFinite(Number(lon))&&Math.abs(Number(lat))<=90&&Math.abs(Number(lon))<=180;}
+ function rangeText(lat,lon){if(!lastFix)return 'Jarak: posisi observer belum tersedia';const d=haversine(lastFix[0],lastFix[1],lat,lon),b=bearing(lastFix[0],lastFix[1],lat,lon);return 'Jarak: '+(d>=1000?(d/1000).toFixed(2)+' km':d.toFixed(0)+' m')+' · Bearing: '+b.toFixed(1)+'°';}
+ function addInfraMarker(layer,lat,lon,color,title,details,source){
+  const icon=L.divIcon({className:'',html:'<div style="width:16px;height:16px;border-radius:50%;background:'+color+';border:2px solid white;box-shadow:0 1px 6px #0008"></div>',iconSize:[20,20],iconAnchor:[10,10]});
+  const marker=L.marker([lat,lon],{icon});const popup=()=>'<div class="infra-popup"><b>'+esc(title)+'</b><hr>'+details+'<div class="coords">'+Number(lat).toFixed(6)+', '+Number(lon).toFixed(6)+'</div><b>'+rangeText(lat,lon)+'</b><br><span class="muted">Sumber: '+esc(source)+'</span></div>';
+  marker.bindPopup(popup);marker.addTo(layer);marker.on('click',()=>{window._selectedMapObject={title,lat,lon,source,details};});return marker;
+ }
+ async function fetchOverpass(query){const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let lastError;for(const base of urls){try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);const r=await fetch(base+'?data='+encodeURIComponent(query),{signal:controller.signal});clearTimeout(timer);if(!r.ok)throw new Error('Overpass HTTP '+r.status);return await r.json();}catch(e){lastError=e;}}throw lastError||new Error('Overpass unavailable');}
+ function elementPosition(el){if(validCoord(el.lat,el.lon))return [Number(el.lat),Number(el.lon)];if(el.center&&validCoord(el.center.lat,el.center.lon))return [Number(el.center.lat),Number(el.center.lon)];return null;}
+ async function loadGeospatialObjects(lat,lon){
+  if(!validCoord(lat,lon))return;const key=lat.toFixed(2)+','+lon.toFixed(2);if(infraLoadKey===key&&Date.now()-infraLastLoadedAt<300000)return;infraLoadKey=key;infraLastLoadedAt=Date.now();
+  btsLayer.clearLayers();apLayer.clearLayers();wifiPoiLayer.clearLayers();infraCounts={bts:0,ap:0,wifi:0};
+  const radius=15000;
+  const btsQ='[out:json][timeout:20];(node["man_made"~"^(mast|tower)$"](around:'+radius+','+lat+','+lon+');node["tower:type"="communication"](around:'+radius+','+lat+','+lon+');node["telecom"~"mobile"](around:'+radius+','+lat+','+lon+');way["man_made"~"^(mast|tower)$"](around:'+radius+','+lat+','+lon+');way["tower:type"="communication"](around:'+radius+','+lat+','+lon+'););out center tags;';
+  const wifiQ='[out:json][timeout:20];(node["internet_access"="wlan"](around:'+radius+','+lat+','+lon+');node["amenity"="internet_cafe"](around:'+radius+','+lat+','+lon+');node["internet_access"="wifi"](around:'+radius+','+lat+','+lon+');node["amenity"="wifi"](around:'+radius+','+lat+','+lon+');way["internet_access"="wlan"](around:'+radius+','+lat+','+lon+');way["internet_access"="wifi"](around:'+radius+','+lat+','+lon+');way["amenity"="wifi"](around:'+radius+','+lat+','+lon+'););out center tags;';
+  const jobs=await Promise.allSettled([fetchOverpass(btsQ),fetchOverpass(wifiQ),Promise.resolve().then(()=>{if(window.AndroidBridge&&AndroidBridge.getWifiTargetsJson)return JSON.parse(AndroidBridge.getWifiTargetsJson());return fetch('wifi_targets.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('wifi_targets.json HTTP '+r.status);return r.json();});})]);
+  if(jobs[0].status==='fulfilled'){
+   (jobs[0].value.elements||[]).forEach(el=>{const pos=elementPosition(el);if(!pos)return;const t=el.tags||{},name=t.name||t.operator||t['telecom:operator']||('Tower OSM '+el.id),operator=t.operator||t['telecom:operator']||'Tidak tercatat',kind=t['tower:type']||t.man_made||'communication';const detail='<span class="infra-badge">BTS / TELECOM SITE</span><br>Nama: '+esc(name)+'<br>Operator: '+esc(operator)+'<br>Tipe: '+esc(kind)+'<br>OSM ID: '+esc(el.type+'/'+el.id)+(t.height?'<br>Tinggi: '+esc(t.height):'')+'<br>';addInfraMarker(btsLayer,pos[0],pos[1],'#16a34a',name,detail,'OpenStreetMap / Overpass');infraCounts.bts++;});
+  }
+  if(jobs[1].status==='fulfilled'){
+   (jobs[1].value.elements||[]).forEach(el=>{const pos=elementPosition(el);if(!pos)return;const t=el.tags||{},name=t.name||t.operator||t.brand||('Wi-Fi hotspot OSM '+el.id),detail='<span class="infra-badge">MAPPED WI-FI LOCATION</span><br>Nama: '+esc(name)+'<br>Akses: '+esc(t.internet_access||'WLAN')+'<br>Operator: '+esc(t.operator||'Tidak tercatat')+'<br>OSM ID: '+esc(el.type+'/'+el.id)+'<br>';addInfraMarker(wifiPoiLayer,pos[0],pos[1],'#2563eb',name,detail,'OpenStreetMap / Overpass');infraCounts.wifi++;});
+  }
+  if(jobs[2].status==='fulfilled'&&Array.isArray(jobs[2].value)){
+   jobs[2].value.forEach((a,i)=>{const latA=a.lat??a.latitude,lonA=a.lon??a.lng??a.longitude;if(!validCoord(latA,lonA))return;const name=a.name||a.ssid||'Wi-Fi AP',bssid=a.bssid||a.mac||'BSSID tidak tersedia',detail='<span class="infra-badge">GEOCODED AP RECORD</span><br>SSID: '+esc(name)+'<br>BSSID: '+esc(bssid)+'<br>Operator: '+esc(a.operator||'Tidak tercatat')+'<br>Teknologi: '+esc(a.technology||a.tech||'Wi-Fi')+'<br>';addInfraMarker(apLayer,Number(latA),Number(lonA),'#9333ea',name,detail,'wifi_targets.json');infraCounts.ap++;});
+  }
+  const errs=jobs.map((j,i)=>j.status==='rejected'?(i===0?'BTS OSM':i===1?'Wi-Fi OSM':'wifi_targets.json')+' gagal: '+j.reason.message:null).filter(Boolean);
+  document.getElementById('status').innerHTML='<b>FIDI-SCIE · GEOSPATIAL RF SURVEY</b><br>BTS/tower: '+infraCounts.bts+' · AP berkoordinat: '+infraCounts.ap+' · Wi-Fi hotspot OSM: '+infraCounts.wifi+'<br>Radius pencarian 15 km · '+(errs.length?esc(errs.join(' | ')):'Sumber geospasial berhasil diperiksa');
+  if(!infraCounts.bts&&!infraCounts.ap&&!infraCounts.wifi&&errs.length)console.warn('GeoAtlas source errors',errs);
+ }
+ window.refreshGeospatialObjects=function(){if(lastFix){infraLoadKey='';loadGeospatialObjects(lastFix[0],lastFix[1]);}};
+ window.showData=function(lat,lon,accuracy,aps){aps=Array.isArray(aps)?aps:[];lastAps=aps;lastAccuracy=accuracy;apCount=aps.length;const valid=Number.isFinite(lat)&&Number.isFinite(lon);if(valid){lastFix=[lat,lon];if(!positionMarker)positionMarker=L.marker(lastFix,{icon:pulseIcon,zIndexOffset:1000}).addTo(map);else positionMarker.setLatLng(lastFix);if(Number.isFinite(accuracy)&&accuracy>=0){if(!accuracyCircle)accuracyCircle=L.circle(lastFix,{radius:accuracy,color:'#0284c7',weight:2,fillColor:'#38bdf8',fillOpacity:.12,dashArray:'5 5'}).addTo(map);else accuracyCircle.setLatLng(lastFix).setRadius(accuracy);}else if(accuracyCircle){map.removeLayer(accuracyCircle);accuracyCircle=null;}
+ let html='<div class="popup-title">Titik observasi WiFi</div><div class="muted">'+lat.toFixed(6)+', '+lon.toFixed(6)+'<br>Akurasi GNSS: '+(Number.isFinite(accuracy)?accuracy.toFixed(1)+' m':'tidak tersedia')+'</div><hr><b>'+aps.length+' AP dilaporkan Android</b>';
+ aps.forEach(a=>{html+='<div class="aprow"><b>'+esc(a.ssid||'Hidden SSID')+'</b><br>'+esc(a.bssid)+'<br>'+esc(a.rssi)+' dBm · '+esc(a.freq)+' MHz · CH '+esc(a.channel)+'<br>Usia hasil radio: '+(Number(a.ageMs)>=0?(Number(a.ageMs)/1000).toFixed(1)+' s':'N/A')+' · '+(a.fresh?'fresh broadcast':'cached / belum terkonfirmasi')+'</div>';});
+ if(!observationMarker)observationMarker=L.circleMarker(lastFix,{radius:6,color:'#f59e0b',fillColor:'#fbbf24',fillOpacity:.9}).addTo(map);else observationMarker.setLatLng(lastFix);observationMarker.bindPopup(html);
+ if(!window._hasCentered){map.setView(lastFix,17);window._hasCentered=true;}
+ loadGeospatialObjects(lastFix[0],lastFix[1]);
+ document.getElementById('status').innerHTML='<b>FIDI-SCIE · GEOSPATIAL RF SURVEY</b><br>GNSS: '+lat.toFixed(6)+', '+lon.toFixed(6)+' · Akurasi: '+(Number.isFinite(accuracy)?accuracy.toFixed(1)+' m':'N/A')+'<br>AP observed: '+aps.length+' · '+(aps.length&&aps.every(a=>a.fresh)?'scan baru dilaporkan Android':'hasil dapat berupa cache Android')+' · Marker = posisi observasi';
+ }else{document.getElementById('status').innerHTML='<b>FIDI-SCIE · GEOSPATIAL RF SURVEY</b><br>GNSS FIX BELUM TERSEDIA · AP observed: '+aps.length+'<br>Tidak ada marker lokasi yang dibuat tanpa koordinat valid.';}
+ };
+ window.showSensorData=function(json){try{const data=JSON.parse(json);window._sensorStatus=data;const status=document.getElementById('status');if(status){status.innerHTML+='<br>Sensor internal: '+data.availableCount+'/'+data.expectedCount+' tersedia';}}catch(e){console.warn('Invalid sensor status payload',e);}};
+ window.showCellData=function(json){try{window._cellStatus=JSON.parse(json);}catch(e){window._cellStatus={status:'INVALID_PAYLOAD',observations:[]};}};
+ window._evidenceRows=[];
+ window.showEvidenceInspector=function(json){
+  try{window._evidenceRows=JSON.parse(json)||[];}catch(e){window._evidenceRows=[];}
+  window.filterEvidenceInspector();
+ };
+ window.filterEvidenceInspector=function(){
+  const target=document.getElementById('evidenceList');if(!target)return;
+  const rows=Array.isArray(window._evidenceRows)?window._evidenceRows:[];
+  const source=(document.getElementById('evidenceSourceFilter')||{}).value||'ALL';
+  const range=Number((document.getElementById('evidenceTimeFilter')||{}).value||0);
+  const cutoff=range>0?Date.now()-range:0;
+  const filtered=rows.filter(r=>{
+   if(cutoff&&Number(r.evaluatedAt)<cutoff)return false;
+   if(source==='ALL')return true;
+   return (Array.isArray(r.evidenceRefs)?r.evidenceRefs:[]).some(ref=>
+    String(ref.sourceType||'').toUpperCase()===source);
+  });
+  if(!filtered.length){target.innerHTML='<div class="panelrow">Tidak ada evaluasi yang cocok dengan filter.</div>';return;}
+  let out='';
+  filtered.forEach((r,i)=>{
+   const when=Number(r.evaluatedAt)>0?new Date(Number(r.evaluatedAt)).toLocaleString():'Waktu tidak tersedia';
+   const refs=Array.isArray(r.evidenceRefs)?r.evidenceRefs:[];
+   out+='<div class="panelrow"><b>'+(i+1)+'. '+esc(r.resultStatus)+'</b><br>'+
+    'Evaluasi: '+esc(when)+'<br>Algoritma: '+esc(r.algorithmId)+' v'+esc(r.algorithmVersion)+
+    '<br>Jumlah evidence: '+esc(r.evidenceCount)+' · Kualitas evidence: '+esc(Number(r.evidenceQuality).toFixed(3))+
+    '<br><b>Referensi sumber</b>';
+   refs.filter(ref=>source==='ALL'||String(ref.sourceType||'').toUpperCase()===source).forEach(ref=>{
+    const observed=Number(ref.observedAtMs)>0?new Date(Number(ref.observedAtMs)).toLocaleString():'N/A';
+    out+='<div class="aprow"><b>'+esc(ref.sourceType)+'</b> · '+esc(ref.sourceRef)+'<br>Waktu evidence: '+esc(observed)+'</div>';
+   });
+   const details=Array.isArray(r.sourceRecords)?r.sourceRecords:[];
+   if(details.length){out+='<div class="aprow"><b>Detail rekaman sumber tersimpan</b>';
+    details.forEach(d=>{
+     const dt=Number(d.observedAt)>0?new Date(Number(d.observedAt)).toLocaleString():'N/A';
+     out+='<div class="aprow"><b>'+esc(d.recordType)+' #'+esc(d.recordId)+'</b><br>';
+     if(d.recordType==='SENSOR'){
+      out+='Sensor: '+esc(d.sensorType)+' · '+esc(d.sensorName)+'<br>Vendor: '+esc(d.vendor)+' · Accuracy Android: '+esc(d.accuracy)+'<br>Values (native): '+esc(JSON.stringify(d.values))+'<br>';
+     }else{
+      out+='Anchor: '+esc(d.displayName)+' · '+esc(d.anchorType)+'<br>Identity: '+esc(d.identity)+'<br>';
+      if(d.rssiDbm!==undefined)out+='RSSI: '+esc(d.rssiDbm)+' dBm · ';
+      if(d.frequencyMhz!==undefined)out+='Frequency: '+esc(d.frequencyMhz)+' MHz<br>';
+      out+='Fresh: '+(d.fresh?'yes':'no / cached')+' · Radio age: '+esc(d.radioAgeMs)+' ms<br>';
+      if(d.observerLatitude!==undefined)out+='Observer coordinate: '+esc(Number(d.observerLatitude).toFixed(6))+', '+esc(Number(d.observerLongitude).toFixed(6))+' · accuracy '+esc(d.observerAccuracyM)+' m<br>';
+     }
+     out+='Waktu rekaman: '+esc(dt)+'<br><span class="muted">Peran koordinat: '+esc(d.coordinateRole)+'</span></div>';
+    }); out+='</div>';
+   }else{out+='<div class="aprow muted">Detail rekaman sumber belum tersedia untuk evidence ini atau referensinya tidak lagi ditemukan.</div>';}
+   if(Array.isArray(r.warnings)&&r.warnings.length)out+='<br><b>Warnings:</b> '+esc(r.warnings.join(' · '));
+   out+='</div>';
+  });
+  target.innerHTML=out;
+ };
+ window.centerOnFix=function(){if(lastFix)map.setView(lastFix,18,{animate:true});};
+ function panel(title,html){document.getElementById('panelTitle').textContent=title;document.getElementById('panelBody').innerHTML=html;document.getElementById('featurePanel').classList.add('open');}
+ window.openLayerControl=function(){const el=document.querySelector('.leaflet-control-layers-toggle');if(el)el.click();};
+ window.closePanel=function(){document.getElementById('featurePanel').classList.remove('open');document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));document.querySelector('[data-tab="map"]').classList.add('active');};
+ window.registerLayer=function(id,title,type){if(window.AndroidBridge&&AndroidBridge.setThematicLayer){AndroidBridge.setThematicLayer(id,title,type,true);}else{panel('GeoAtlas','Native bridge tidak tersedia.');}};
+ window.navAction=function(tab,btn){document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  if(tab==='map'){document.getElementById('featurePanel').classList.remove('open');if(lastFix)map.setView(lastFix,Math.max(map.getZoom(),16));return;}
+  if(tab==='wifi'){let h='<div class="panelrow"><b>'+lastAps.length+' BSSID</b> terdeteksi oleh Android pada lokasi observer. Marker AP fisik hanya dibuat bila wifi_targets.json menyediakan koordinat valid.</div><div class="panelrow">AP berkoordinat: '+infraCounts.ap+' · Hotspot Wi-Fi terpetakan OSM: '+infraCounts.wifi+' · BTS/tower OSM: '+infraCounts.bts+'</div><button class="panelaction" onclick="refreshGeospatialObjects()">Refresh posisi objek</button>'; if(!lastAps.length)h+='<div class="panelrow">Belum ada hasil scan WiFi yang diterima. Gunakan tombol SCAN WIFI di bagian atas.</div>';lastAps.forEach((a,i)=>{h+='<div class="panelrow"><b>'+(i+1)+'. '+esc(a.ssid||'Hidden SSID')+'</b><br>'+esc(a.bssid||'BSSID tidak tersedia')+'<br>'+esc(a.rssi)+' dBm · '+esc(a.freq)+' MHz · Channel '+esc(a.channel)+'<br>Status: '+(a.fresh?'hasil baru':'cache / belum terkonfirmasi')+'</div>';});panel('WiFi observations',h);}
+  if(tab==='cell'){let cs=window._cellStatus||null;let ch='<div class="panelrow"><b>Status:</b> '+(cs?esc(cs.status):'Belum dilakukan')+'</div>';if(cs&&cs.message)ch+='<div class="panelrow">'+esc(cs.message)+'</div>';if(cs&&cs.freshness_semantics)ch+='<div class="panelrow">'+esc(cs.freshness_semantics)+'</div>';if(cs&&cs.observations){cs.observations.forEach((x,i)=>{ch+='<div class="panelrow"><b>'+(i+1)+'. '+esc(x.technology)+'</b><br>'+esc(x.identity)+'<br>Registered: '+(x.registered?'yes':'no')+' · '+(Number.isFinite(x.dbm)?esc(x.dbm)+' dBm':'signal N/A')+'<br>Radio age: '+esc(x.radioAgeMs)+' ms</div>';});}ch+='<div class="panelrow">Cell identity is an observation, not a verified BTS coordinate. No physical tower position is inferred.</div>';panel('Cellular observations',ch);}
+  if(tab==='layers'){panel('GeoAtlas · Layer Manager','<div class="panelrow">Basemap dan thematic layer dikelola terpisah. Registrasi layer tidak menyatakan objek terverifikasi.</div><button class="panelaction" onclick="openLayerControl()">Basemap: Street / Satellite / Terrain / Hybrid</button><button class="panelaction" onclick="registerLayer(\'wifi_observations\',\'WiFi observations\',\'OBSERVATION\')">Aktifkan layer observasi WiFi</button><button class="panelaction" onclick="registerLayer(\'cell_observations\',\'Cellular observations\',\'OBSERVATION\')">Aktifkan layer observasi seluler</button><div class="panelrow">Layer thematic disimpan dengan status, waktu, sumber dan provenance. AOI disimpan terpisah.</div>');}
+  if(tab==='gnss'){panel('GNSS status','<div class="panelrow"><b>Koordinat:</b> '+(lastFix?lastFix[0].toFixed(6)+', '+lastFix[1].toFixed(6):'Belum tersedia')+'</div><div class="panelrow"><b>Akurasi:</b> '+(Number.isFinite(lastAccuracy)?lastAccuracy.toFixed(1)+' m':'Belum tersedia')+'</div><button class="panelaction" onclick="centerOnFix()">Pusatkan peta ke posisi GNSS</button><div class="panelrow">Marker menunjukkan posisi perangkat saat observasi, bukan posisi fisik pemancar WiFi.</div>');}
+  if(tab==='evidence'){
+   panel('GeoAtlas · Evidence Inspector',
+    '<div class="panelrow">Evaluasi evidence tersimpan. Kualitas evidence bukan probabilitas identitas objek dan bukan status deteksi.</div>'+
+    '<button class="panelaction" onclick="requestEvidenceInspector()">Muat evaluasi terbaru</button>'+
+    '<div class="panelrow"><label for="evidenceSourceFilter">Sumber</label> '+
+    '<select id="evidenceSourceFilter" onchange="filterEvidenceInspector()">'+
+    '<option value="ALL">Semua</option><option value="SENSOR">Sensor</option>'+
+    '<option value="WIFI">WiFi</option><option value="CELLULAR">Seluler</option>'+
+    '<option value="ORBITAL">Orbital</option><option value="ONLINE">Online</option></select> '+
+    '<label for="evidenceTimeFilter">Rentang</label> <select id="evidenceTimeFilter" onchange="filterEvidenceInspector()">'+
+    '<option value="0">Semua waktu</option><option value="3600000">1 jam</option>'+
+    '<option value="86400000">24 jam</option><option value="604800000">7 hari</option></select></div>'+
+    '<div id="evidenceList"><div class="panelrow">Memuat evaluasi…</div></div>');
+   if(window.AndroidBridge&&AndroidBridge.requestEvidenceInspector) AndroidBridge.requestEvidenceInspector();
+  }
+  if(tab==='status'){let ss=window._sensorStatus||null;let sh='<div class="panelrow"><b>Objek peta:</b> BTS/tower '+infraCounts.bts+' · AP berkoordinat '+infraCounts.ap+' · Wi-Fi hotspot '+infraCounts.wifi+'</div><button class="panelaction" onclick="refreshGeospatialObjects()">Refresh posisi objek</button><div class="panelrow"><b>Web map:</b> aktif</div><div class="panelrow"><b>GNSS:</b> '+(lastFix?'koordinat diterima':'menunggu fix')+'</div><div class="panelrow"><b>WiFi:</b> '+lastAps.length+' hasil tersedia dari Android</div><div class="panelrow"><b>Sensor internal:</b> '+(ss?ss.availableCount+'/'+ss.expectedCount+' tersedia · '+(ss.registeredCount||0)+' terdaftar · '+(ss.running?'aktif':'berhenti'):'menunggu status sensor')+'</div>';if(ss&&ss.sensors){ss.sensors.forEach(x=>{sh+='<div class="panelrow">'+esc(x.typeName)+': '+(x.available?'tersedia — '+esc(x.name):'tidak tersedia')+'</div>';});}sh+='<div class="panelrow"><b>Layer:</b> basemap Leaflet tersedia bila koneksi internet aktif</div><div class="panelrow"><b>Catatan:</b> ketersediaan sensor bergantung pada perangkat Android.</div>';panel('Status sistem',sh);}
+ };
+ map.on('baselayerchange',function(e){const s=document.getElementById('status');s.innerHTML='<b>FIDI-SCIE · GEOSPATIAL RF SURVEY</b><br>Basemap aktif: '+esc(e.name)+'<br>AP observed: '+apCount;});
+ window.addEventListener('online',()=>{document.getElementById('status').innerHTML='<b>ONLINE</b><br>Memuat tile peta…';});
+ window.addEventListener('offline',()=>{document.getElementById('status').innerHTML='<b>OFFLINE</b><br>Tile peta mungkin tidak tersedia dari cache.';});
+})();
+</script>
+</body>
+</html>
