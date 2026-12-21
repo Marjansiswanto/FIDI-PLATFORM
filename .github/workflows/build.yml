@@ -12,6 +12,9 @@ on:
       - '.github/workflows/build.yml'
       - 'docs/**'
       - 'tools/**'
+            - 'SOURCE_MANIFEST.json'
+      - 'LICENSES/**'
+      - '.env.example'
       - 'README.md'
 
 permissions:
