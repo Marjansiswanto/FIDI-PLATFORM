@@ -1,0 +1,129 @@
+name: FIDI-SCIE WiFi Radar Map v5.4.0 Android Debug Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - '*.gradle'
+      - '*.properties'
+      - 'settings.gradle'
+      - '.github/workflows/build.yml'
+      - 'docs/**'
+      - 'tools/**'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fidi-scie-v540-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      # Use SDK already installed on GitHub-hosted ubuntu-latest.
+      # Avoid setup-android: previous runs failed trying to install obsolete package 'tools'.
+      - name: Verify preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found at $SDKMANAGER"
+            find /usr/local/lib/android/sdk -maxdepth 5 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --version
+
+      - name: Accept licenses and install required SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
+            'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list_installed
+
+      - name: Verify toolchain
+        run: |
+          java -version
+          gradle --version
+          test -d "$ANDROID_HOME/platforms/android-36"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+
+      - name: Validate source manifest and project contracts
+        run: python3 tools/validate_project.py
+
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace clean :app:assembleDebug
+
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Package build output and audit manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK='app/build/outputs/apk/debug/app-debug.apk'
+          test -s "$APK"
+          mkdir -p build-artifact
+          cp "$APK" build-artifact/app-debug.apk
+          sha256sum build-artifact/app-debug.apk > build-artifact/APK_SHA256.txt
+          python3 - <<'PYGEN'
+          import hashlib, json, os
+          from pathlib import Path
+          files = []
+          for p in sorted(Path('.').rglob('*')):
+              if p.is_file() and not any(x in p.parts for x in ('.git','.gradle','build','build-artifact')):
+                  files.append({'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size_bytes':p.stat().st_size})
+          Path('build-artifact/SOURCE_MANIFEST.json').write_text(json.dumps({'schema':'fidi-source-manifest/1','files':files},indent=2)+'\n')
+          build = {'application_id':'id.fidi.wifiscanner','version_name':'5.4.0','version_code':10,'variant':'debug','java':'17','gradle':'8.11.1','android_gradle_plugin':'8.10.1','android_compile_sdk':36,'android_target_sdk':36,'commit':os.environ.get('GITHUB_SHA'),'run_id':os.environ.get('GITHUB_RUN_ID'),'signing':'debug key; release keystore not used','device_runtime_test':'NOT PERFORMED','legacy_db_migration':'NOT VERIFIED AGAINST v5.3.0 DATABASE'}
+          Path('build-artifact/BUILD_MANIFEST.json').write_text(json.dumps(build,indent=2)+'\n')
+          Path('build-artifact/TEST_REPORT.json').write_text(json.dumps({'schema':'fidi-test-report/1','status':'CI_BUILD_AND_UNIT_TEST_STEP_COMPLETED','device_tests':'NOT RUN','note':'A successful build is not proof of handset runtime or field acceptance.'},indent=2)+'\n')
+          PYGEN
+          cat > build-artifact/BUILD_REPORT.txt <<EOF
+          FIDI-SCIE WiFi Radar Map v5.4.0
+          Application ID: id.fidi.wifiscanner
+          Version: 5.4.0 (versionCode 10; provisional pending v5.3.0 lineage verification)
+          Variant: debug
+          Build: Gradle assembleDebug
+          Signing: Android debug signing; no private release keystore used
+          Runtime/device validation: NOT performed by CI
+          Database migration compatibility with actual v5.3.0 DB: NOT yet verified
+          Commit: ${GITHUB_SHA}
+          Run: ${GITHUB_RUN_ID}
+          EOF
+          (cd build-artifact && zip -q -r ../FIDI-SCIE-WiFi-Radar-Map-v5.4.0-build.zip .)
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FIDI-SCIE-WiFi-Radar-Map-v5.4.0-build
+          path: FIDI-SCIE-WiFi-Radar-Map-v5.4.0-build.zip
+          if-no-files-found: error
+          retention-days: 30
