@@ -22,9 +22,9 @@
       "sha256": "05e171d5b8d6120d2706e4e3bfabf858903a27956e1e307436bed547876cec86"
     },
     {
-      "path": "LICENSES/THIRD_PARTY_NOTICES.md",
-      "size_bytes": 554,
-      "sha256": "45fc57b5aad8bc5236a186f3f01ded1ea81cb4bd09a8f768ab08f00f019ef200"
+  "path": "LICENSES/THIRD_PARTY_NOTICES.md",
+  "size_bytes": 581,
+  "sha256": "85c409a802408ee79f7f4201ea40d66c596a5fe638a048cfc3b7eaac5a21911d"
     },
     {
       "path": "README.md",
