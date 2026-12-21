@@ -7,9 +7,9 @@
       "sha256": "4672d66e48561edebab704b01b3bbffacf1b578bcadb3a1a0444d2d3e8dcf046"
     },
     {
-      "path": ".github/workflows/build.yml",
-      "size_bytes": 5383,
-      "sha256": "7b40bef8b87dc936e3fd7cedb09589741951b607f079a08bda31adbfac654248"
+  "path": ".github/workflows/build.yml",
+  "size_bytes": 5459,
+  "sha256": "afc659a6376d72f4e9dccd9d30b7413a0ef77311f681e2a4b37f3d40a1d756f7"
     },
     {
       "path": ".gitignore",
