@@ -1,6 +1,0 @@
-<resources>
-    <string name="app_name">FIDI-SCIE WiFi Radar Map</string>
-    <string name="scan_wifi">SCAN WIFI</string>
-    <string name="export_csv">EKSPOR CSV</string>
-    <string name="scan_cell">SCAN CELL</string>
-</resources>
